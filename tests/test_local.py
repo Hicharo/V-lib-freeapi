@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import httpx
 import pytest
 
-from freeaipi.http import MockTransport
+from freeaipi.http import MockTransport, Transport
 from freeaipi.models import Provider
 from freeaipi.providers.local import (
     LocalProvider,
@@ -16,6 +17,21 @@ from freeaipi.providers.local import (
 
 
 class TestDiscovery:
+    def test_discovers_running_server_with_real_httpx_client(self):
+        def handle(request):
+            if request.url.port == 11434 and request.url.path == "/api/tags":
+                return httpx.Response(200, json={"models": [{"name": "qwen2.5:7b"}]})
+            raise httpx.ConnectError("connection refused", request=request)
+
+        with Transport(max_retries=0) as transport:
+            transport._client.close()
+            transport._client = httpx.Client(transport=httpx.MockTransport(handle))
+            found = discover(transport)
+
+        assert [(target.name, target.models) for target in found] == [
+            ("ollama", ("qwen2.5:7b",)),
+        ]
+
     def test_discovers_ollama_and_openai_servers(self):
         """Two servers answering on different ports; dead ports skipped."""
         def fake_get(url, headers=None, params=None, timeout=None):
