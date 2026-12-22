@@ -242,6 +242,57 @@ class TestStreamingErrors:
         assert list(t.stream_lines("http://x", {})) == ["data: {}", "", "data: [DONE]"]
 
 
+    def test_stream_timeout_before_output_retries(self):
+        attempts = []
+
+        def handle(request):
+            attempts.append(request)
+            if len(attempts) == 1:
+                raise httpx.ReadTimeout("before first line", request=request)
+            return httpx.Response(200, content=b"data: hello\n")
+
+        with Transport(max_retries=1) as transport:
+            transport._client.close()
+            transport._client = httpx.Client(transport=httpx.MockTransport(handle))
+            assert list(transport.stream_lines("http://x", {})) == ["data: hello"]
+
+        assert len(attempts) == 2
+
+    def test_stream_timeout_after_output_does_not_replay(self):
+        attempts = []
+
+        class InterruptedStream(httpx.SyncByteStream):
+            def __iter__(self):
+                yield b"data: first\n"
+                raise httpx.ReadTimeout("interrupted")
+
+        def handle(request):
+            attempts.append(request)
+            if len(attempts) == 1:
+                return httpx.Response(200, stream=InterruptedStream())
+            return httpx.Response(200, content=b"data: first\ndata: second\n")
+
+        with Transport(max_retries=2) as transport:
+            transport._client.close()
+            transport._client = httpx.Client(transport=httpx.MockTransport(handle))
+            lines = transport.stream_lines("http://x", {})
+            assert next(lines) == "data: first"
+            with pytest.raises(ProviderError, match="partial"):
+                next(lines)
+
+        assert len(attempts) == 1
+
+    def test_stream_connection_error_raises_provider_error(self):
+        def handle(request):
+            raise httpx.ConnectError("refused", request=request)
+
+        with Transport() as transport:
+            transport._client.close()
+            transport._client = httpx.Client(transport=httpx.MockTransport(handle))
+            with pytest.raises(ProviderError, match="refused"):
+                list(transport.stream_lines("http://x", {}))
+
+
 class TestCredentialResolution:
     def test_explicit_wins(self, monkeypatch):
         monkeypatch.setenv("OPENROUTER_API_KEY", "env-key")

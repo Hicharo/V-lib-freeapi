@@ -199,6 +199,7 @@ class Transport:
         framing rules.
         """
         attempt = 0
+        yielded = False
         while True:
             attempt += 1
             try:
@@ -227,12 +228,18 @@ class Transport:
                             body=body,
                         )
                     for line in resp.iter_lines():
+                        yielded = True
                         yield line
                     return
             except httpx.TimeoutException as exc:
+                # Once a caller has seen any output, a new request would replay it.
+                if yielded:
+                    raise ProviderError(f"Stream to {url} timed out after partial output") from exc
                 if attempt > self.max_retries:
                     raise ProviderError(f"Stream to {url} timed out") from exc
                 time.sleep(self.retry_backoff * (2 ** (attempt - 1)))
+            except httpx.HTTPError as exc:
+                raise ProviderError(f"Network error streaming from {url}: {exc}") from exc
 
     def post_raw(
         self, url: str, json_body: dict[str, Any], headers: dict[str, str] | None = None
