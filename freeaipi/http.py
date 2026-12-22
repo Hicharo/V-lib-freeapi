@@ -9,7 +9,10 @@ provider reimplements it.
 from __future__ import annotations
 
 import json
+import math
 import time
+from datetime import timezone
+from email.utils import parsedate_to_datetime
 from typing import Any, Iterable
 
 import httpx
@@ -76,12 +79,23 @@ class Transport:
         difference is the difference between sleeping the right amount and
         guessing.
         """
-        ra = headers.get("retry-after") or headers.get("x-ratelimit-reset")
+        retry_after = headers.get("retry-after")
+        ra = retry_after or headers.get("x-ratelimit-reset")
         if ra:
             try:
-                return max(0.0, float(ra))
+                seconds = float(ra)
+                if math.isfinite(seconds):
+                    return max(0.0, seconds)
             except ValueError:
-                pass  # an HTTP-date, or something non-numeric
+                pass
+            if retry_after:
+                try:
+                    retry_date = parsedate_to_datetime(retry_after)
+                    if retry_date.tzinfo is None:
+                        retry_date = retry_date.replace(tzinfo=timezone.utc)
+                    return max(0.0, retry_date.timestamp() - time.time())
+                except (ValueError, TypeError, OverflowError):
+                    pass  # Invalid date; try the provider's error body.
         if body:
             import re
 

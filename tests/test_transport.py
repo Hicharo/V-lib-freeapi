@@ -108,6 +108,39 @@ class TestRetryPolicy:
             t.post_json("http://x", {})
         assert ei.value.retry_after == 7.0
 
+    @pytest.mark.parametrize("offset, expected", [(30, 30.0), (-30, 0.0)])
+    def test_retry_after_http_date(self, monkeypatch, offset, expected):
+        from email.utils import formatdate
+
+        now = 1700000000.0
+        monkeypatch.setattr("time.time", lambda: now)
+        t = Transport(max_retries=0)
+        t._client = _FakeClient([
+            httpx.Response(429, text="slow down", headers={
+                "Retry-After": formatdate(now + offset, usegmt=True),
+            }),
+        ])
+        with pytest.raises(RateLimitError) as exc:
+            t.get_json("http://x")
+        assert exc.value.retry_after == expected
+
+    def test_http_date_is_used_for_retry_delay(self, monkeypatch):
+        from email.utils import formatdate
+
+        now = 1700000000.0
+        slept = []
+        monkeypatch.setattr("time.time", lambda: now)
+        monkeypatch.setattr("time.sleep", slept.append)
+        t = Transport(max_retries=1)
+        t._client = _FakeClient([
+            httpx.Response(503, text="try later", headers={
+                "Retry-After": formatdate(now + 15, usegmt=True),
+            }),
+            httpx.Response(200, json={"ok": True}),
+        ])
+        assert t.get_json("http://x") == {"ok": True}
+        assert slept == [15.0]
+
     def test_retry_after_header_used_as_delay(self):
         slept = []
         import freeaipi.http as http_mod

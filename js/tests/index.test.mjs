@@ -149,6 +149,28 @@ test("transport: 429 raises RateLimitError with retryAfter from the header", asy
   );
 });
 
+test("transport: HTTP-date Retry-After is converted to seconds", async () => {
+  const now = 1700000000000;
+  const originalNow = Date.now;
+  Date.now = () => now;
+  try {
+    for (const [offset, expected] of [[30, 30], [-30, 0]]) {
+      const retryAfter = new Date(now + offset * 1000).toUTCString();
+      const t = new Transport({
+        maxRetries: 0,
+        fetchFn: async () => jsonResponse(429, "slow down", { "retry-after": retryAfter }),
+      });
+      await assert.rejects(() => t.postJson("http://x", {}), (error) => {
+        assert.ok(error instanceof RateLimitError);
+        assert.equal(error.retryAfter, expected);
+        return true;
+      });
+    }
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
 test("transport: retry hint parsed from body text, not only the header", async () => {
   let calls = 0;
   const t = new Transport({

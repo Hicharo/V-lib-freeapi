@@ -40,10 +40,15 @@ export interface MockTransport {
 }
 
 function retryAfterSeconds(headers: Headers, body: string): number | null {
-  const ra = headers.get("retry-after") ?? headers.get("x-ratelimit-reset");
+  const retryAfter = headers.get("retry-after");
+  const ra = retryAfter ?? headers.get("x-ratelimit-reset");
   if (ra) {
     const n = Number(ra);
     if (Number.isFinite(n)) return Math.max(0, n);
+    if (retryAfter) {
+      const date = Date.parse(retryAfter);
+      if (Number.isFinite(date)) return Math.max(0, (date - Date.now()) / 1000);
+    }
   }
   // Pollinations does not send Retry-After; it puts "Retry after 15s" in the body.
   const m = /retry after (\d+)/i.exec(body);
