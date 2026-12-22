@@ -37,16 +37,16 @@
     "groq",
     "api"
   ],
-  "author": "Virus-101",
+  "author": "Hicharo",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Virus-101/V-lib-freeapi"
+    "url": "https://github.com/Hicharo/V-lib-freeapi"
   },
   "bugs": {
-    "url": "https://github.com/Virus-101/V-lib-freeapi/issues"
+    "url": "https://github.com/Hicharo/V-lib-freeapi/issues"
   },
-  "homepage": "https://github.com/Virus-101/V-lib-freeapi",
+  "homepage": "https://github.com/Hicharo/V-lib-freeapi",
   "devDependencies": {
     "typescript": "^5.4.0",
     "@types/node": "^20.11.0"
