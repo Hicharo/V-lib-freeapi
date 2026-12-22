@@ -184,10 +184,16 @@ class TestReset:
 class TestResetCloses:
     def test_close_called_on_reset(self, monkeypatch):
         closed = []
-        monkeypatch.setattr(
-            conv, "_client", type("C", (), {"close": lambda self: closed.append(1), "registry": StubRegistry([MODEL])})(),
-        )
-        monkeypatch.setattr(conv, "_client", None)
-        # Nothing to assert beyond not raising when the client is absent.
-        freeaipi.reset()
-        assert closed == []
+
+        class Fake:
+            def close(self):
+                closed.append(self)
+
+        old_client = Fake()
+        monkeypatch.setattr(conv, "_client", old_client)
+        monkeypatch.setattr(conv, "FreeAIClient", Fake)
+
+        new_client = freeaipi.reset()
+        assert closed == [old_client]
+        assert new_client is conv._client
+        assert new_client is not old_client

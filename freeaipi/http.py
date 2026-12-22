@@ -106,14 +106,16 @@ class Transport:
         discovery passes ~2 s so a dead port is skipped quickly instead of
         waiting out the 300 s chat timeout.
         """
-        client = self._client
+        request_options: dict[str, Any] = {}
         if timeout is not None:
-            client = client.copy(timeout=httpx.Timeout(timeout, connect=min(5.0, timeout)))
+            request_options["timeout"] = httpx.Timeout(timeout, connect=min(5.0, timeout))
         attempt = 0
         while True:
             attempt += 1
             try:
-                resp = client.request(method, url, headers=headers, json=json_body, params=params)
+                resp = self._client.request(
+                    method, url, headers=headers, json=json_body, params=params, **request_options
+                )
             except httpx.TimeoutException as exc:
                 if attempt > self.max_retries:
                     raise ProviderError(f"Request to {url} timed out after {attempt} attempts") from exc

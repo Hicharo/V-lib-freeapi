@@ -175,6 +175,29 @@ class TestRetryPolicy:
         assert calls["n"] == 1
 
 
+class TestRequestTimeout:
+    def test_override_applies_only_to_the_current_request(self):
+        timeouts = []
+
+        def handle(request):
+            timeouts.append(request.extensions["timeout"])
+            return httpx.Response(200, json={"ok": True})
+
+        with Transport(timeout=30.0) as transport:
+            transport._client.close()
+            transport._client = httpx.Client(
+                timeout=httpx.Timeout(30.0, connect=15.0),
+                transport=httpx.MockTransport(handle),
+            )
+            assert transport.get_json("http://x", timeout=2.0) == {"ok": True}
+            assert transport.get_json("http://x") == {"ok": True}
+
+        assert timeouts == [
+            {"connect": 2.0, "read": 2.0, "write": 2.0, "pool": 2.0},
+            {"connect": 15.0, "read": 30.0, "write": 30.0, "pool": 30.0},
+        ]
+
+
 class TestErrorShapes:
     def test_404_carries_status_and_body(self):
         t = Transport()
